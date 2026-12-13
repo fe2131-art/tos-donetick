@@ -1,0 +1,154 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Donetick v0.1.91 is a self-hosted task
+    # and chore manager for a household in
+    # one container on your TerraMaster NAS:
+    # a web UI at http://<NAS>:18996/ with
+    # recurring chores, assignee rotation,
+    # subtasks, labels, priorities, points
+    # and a shared circle for family or
+    # roommates. Packaged unmodified from
+    # the upstream author's official Docker
+    # Hub image donetick/donetick:v0.1.91,
+    # version-pinned for amd64 and arm64
+    # (verified from the Docker Hub API),
+    # not latest. One Go container with an
+    # embedded SQLite database; no external
+    # database or service is needed.
+    # Licence: AGPL-3.0 (upstream LICENSE.md
+    # bundled verbatim as
+    # upstream-LICENSE.txt; source at
+    # https://github.com/donetick/donetick).
+    # Donetick is a trademark of its owner
+    # and the name is not used to endorse
+    # this package.
+    image: donetick/donetick:v0.1.91
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Two mounts, both inside the app data
+    # folder. data/ is /donetick-data in the
+    # container and holds the SQLite
+    # database donetick.db plus uploaded
+    # photos under uploads/ (local storage
+    # is selected below; upstream otherwise
+    # defaults to S3). config/ is /config
+    # and holds selfhosted.yaml, which
+    # Donetick generates on first start with
+    # a random JWT secret (file mode 0600);
+    # it must stay writable and persistent,
+    # or the app refuses to start and
+    # sessions would not survive. Privacy:
+    # accounts, password hashes, tasks,
+    # photos and notification targets live
+    # only in these folders, and the config
+    # file holds the JWT secret, so treat
+    # the whole app data folder and any
+    # backup of it as a secret; deleting it
+    # deletes the data. Copy it only with
+    # Donetick stopped.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/donetick-data
+      - /Volume1/DockerAppData/__APP_ID__/config:/config
+    # Web UI is this one published port:
+    # http://<NAS>:18996/ (2021 inside the
+    # container). Plain HTTP.
+    # Authentication: no fixed or default
+    # credential is packaged. On first start
+    # open http://<NAS>:18996/ and sign up
+    # for your own account; each sign-up
+    # creates its own circle with that user
+    # as its admin, and household members
+    # join a circle by invite. Sign-up is
+    # open by upstream default, so once the
+    # household accounts exist, close it by
+    # setting is_user_creation_disabled:
+    # true in config/selfhosted.yaml in the
+    # app data folder (or
+    # DONETICK_DISABLE_SIGNUP=true in the
+    # TOS Container Manager) and restarting.
+    # Optional TOTP two-factor is available;
+    # OIDC single sign-on is not configured.
+    # Keep port 18996 on a trusted LAN only;
+    # never expose it to the internet or
+    # forward it through your router. Put a
+    # reverse proxy with HTTPS in front for
+    # any wider access.
+    ports:
+      - "18996:2021"
+    # DT_ENV=selfhosted selects
+    # /config/selfhosted.yaml (generated
+    # with a random JWT secret on first
+    # start; no secret is packaged here).
+    # Local photo storage is pointed into
+    # the app data folder. The Donetick
+    # Bridge push relay and the MCP server
+    # are explicitly off, password-reset
+    # links are kept out of the container
+    # log (upstream's generated config logs
+    # them by default), and the Swagger API
+    # docs page is off. No mail server,
+    # OIDC provider, Telegram, Pushover or
+    # other external service is configured,
+    # and this file contains no credential.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - DT_ENV=selfhosted
+      - DT_SQLITE_PATH=/donetick-data/donetick.db
+      - DT_STORAGE_STORAGE_TYPE=local
+      - DT_STORAGE_BASE_PATH=/donetick-data/uploads
+      - DT_BRIDGE_ENABLED=false
+      - DT_MCP_ENABLED=false
+      - DT_EMAIL_LOG_RAW_URL=false
+      - DT_SERVER_SERVE_SWAGGER=false
+    # Runs as the unprivileged user
+    # 1000:1000 from the first process; no
+    # root phase and no entrypoint drop.
+    # The image default user is root, but
+    # the binary only writes inside the two
+    # app data mounts above (database and
+    # uploads in /donetick-data, the
+    # generated config in /config) and
+    # listens on the unprivileged port
+    # 2021, so no root operation is needed.
+    # Both app data subfolders must be
+    # writable by uid/gid 1000; if /config
+    # is not writable the generated JWT
+    # secret cannot persist and Donetick
+    # refuses to start. No privileged mode,
+    # host networking or devices are used.
+    user: "1000:1000"
+    # Real probe, the same one the image
+    # itself declares: /api/v1/health
+    # answers only when the server is up.
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:2021/api/v1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Third-party API disclosure: Donetick
+    # sends no telemetry or analytics and
+    # makes no update check as packaged.
+    # The Donetick Bridge push relay
+    # (bridge.donetick.com) is disabled and
+    # no FCM, mail, OIDC, Telegram, Discord
+    # or Pushover credentials are
+    # configured. It contacts outside
+    # systems only for things you configure
+    # or trigger yourself: notification
+    # targets and webhooks you set up
+    # (Telegram, Discord, Pushover, Home
+    # Assistant or another webhook URL), an
+    # SMTP server or OIDC provider you add
+    # to selfhosted.yaml, and S3-compatible
+    # storage if you switch photo storage
+    # away from the packaged local folder.
+    # Nothing is sent to the Donetick
+    # project or this package's publisher.
+
+x-app-meta:
+  web:
+    port: 18996
+    protocol: http
